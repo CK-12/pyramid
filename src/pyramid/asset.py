@@ -1,5 +1,5 @@
+import importlib
 import os
-import pkg_resources
 
 from pyramid.path import package_name, package_path
 
@@ -40,4 +40,11 @@ def abspath_from_asset_spec(spec, pname='__main__'):
     pname, filename = resolve_asset_spec(spec, pname)
     if pname is None:
         return filename
-    return pkg_resources.resource_filename(pname, filename)
+    mod = importlib.import_module(pname)
+    if not hasattr(mod, '__file__') or not mod.__file__:
+        raise ImportError(
+            f'Package {pname!r} has no __file__ (e.g. namespace package)'
+        )
+    pkgDir = os.path.dirname(mod.__file__)
+    fullPath = os.path.join(pkgDir, *filename.split('/'))
+    return os.path.abspath(fullPath)

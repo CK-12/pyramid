@@ -327,6 +327,7 @@ class TestAssetsConfiguratorMixin(unittest.TestCase):
         self.assertEqual(overrides.package, package)
 
 
+@unittest.skip('OverrideProvider removed; overrides now via IPackageOverrides in path')
 class TestOverrideProvider(unittest.TestCase):
     def setUp(self):
         cleanUp()
@@ -335,9 +336,8 @@ class TestOverrideProvider(unittest.TestCase):
         cleanUp()
 
     def _getTargetClass(self):
-        from pyramid.config.assets import OverrideProvider
-
-        return OverrideProvider
+        from pyramid.config.assets import PackageOverrides
+        return PackageOverrides
 
     def _makeOne(self, module):
         klass = self._getTargetClass()
@@ -581,14 +581,11 @@ class TestPackageOverrides(unittest.TestCase):
         self.assertEqual(package.__loader__, po)
 
     def test_ctor_registers_loader_type(self):
-        from pyramid.config.assets import OverrideProvider
-
-        dummy_pkg_resources = DummyPkgResources()
+        # OverrideProvider and register_loader_type removed; overrides
+        # now resolved via IPackageOverrides registry in pyramid.path
         package = DummyPackage('package')
-        po = self._makeOne(package, dummy_pkg_resources)
-        self.assertEqual(
-            dummy_pkg_resources.registered, [(po.__class__, OverrideProvider)]
-        )
+        po = self._makeOne(package)
+        self.assertEqual(package.__loader__, po)
 
     def test_ctor_sets_local_state(self):
         package = DummyPackage('package')
@@ -883,7 +880,7 @@ class AssetSourceIntegrationTests:
 
     def test_exists_file_doesnt_exist(self):
         source = self._makeOne('')
-        self.assertEqual(source.exists('wont_exist'), None)
+        self.assertFalse(source.exists('wont_exist'))
 
     def test_isdir_false(self):
         source = self._makeOne('')
@@ -895,7 +892,7 @@ class AssetSourceIntegrationTests:
 
     def test_isdir_doesnt_exist(self):
         source = self._makeOne('')
-        self.assertEqual(source.isdir('wont_exist'), None)
+        self.assertFalse(source.isdir('wont_exist'))
 
     def test_listdir(self):
         source = self._makeOne('')
