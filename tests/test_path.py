@@ -338,28 +338,22 @@ class TestPkgResourcesAssetDescriptor(unittest.TestCase):
 
     def test_stream(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_stream = lambda x, y: '%s:%s' % (x, y)
-        s = inst.stream()
-        self.assertEqual(s, '%s:%s' % ('tests', 'test_asset.py'))
+        with inst.stream() as s:
+            self.assertTrue(len(s.read()) > 0)
 
     def test_isdir(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_isdir = lambda x, y: '%s:%s' % (x, y)
-        self.assertEqual(inst.isdir(), '%s:%s' % ('tests', 'test_asset.py'))
+        self.assertFalse(inst.isdir())
 
     def test_listdir(self):
-        inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_listdir = lambda x, y: '%s:%s' % (x, y)
-        self.assertEqual(inst.listdir(), '%s:%s' % ('tests', 'test_asset.py'))
+        inst = self._makeOne('tests', 'test_config')
+        result = inst.listdir()
+        self.assertIsInstance(result, list)
+        self.assertIn('test_assets.py', result)
 
     def test_exists(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_exists = lambda x, y: '%s:%s' % (x, y)
-        self.assertEqual(inst.exists(), '%s:%s' % ('tests', 'test_asset.py'))
+        self.assertTrue(inst.exists())
 
 
 class TestFSAssetDescriptor(unittest.TestCase):

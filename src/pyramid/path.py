@@ -1,10 +1,12 @@
+import functools
+from importlib import import_module
 from importlib.machinery import SOURCE_SUFFIXES
+import importlib.resources
 import os
-import pkg_resources
 import sys
 from zope.interface import implementer
 
-from pyramid.interfaces import IAssetDescriptor
+from pyramid.interfaces import IAssetDescriptor, IPackageOverrides
 
 init_names = ['__init__%s' % x for x in SOURCE_SUFFIXES]
 
@@ -68,10 +70,13 @@ def package_path(package):
     # the result
     prefix = getattr(package, '__abspath__', None)
     if prefix is None:
-        prefix = pkg_resources.resource_filename(package.__name__, '')
-        # pkg_resources doesn't care whether we feed it a package
-        # name or a module name within the package, the result
-        # will be the same: a directory name to the package itself
+        mod = import_module(package.__name__)
+        if not hasattr(mod, '__file__') or not mod.__file__:
+            raise ImportError(
+                f'Package {package.__name__!r} has no __file__ '
+                '(e.g. namespace package)'
+            )
+        prefix = os.path.dirname(mod.__file__)
         try:
             package.__abspath__ = prefix
         except Exception:
@@ -338,20 +343,24 @@ class DottedNameResolver(Resolver):
         if value.startswith(('.', ':')):
             if not package:
                 raise ValueError(
-                    'relative name %r irresolveable without package' % (value,)
+                    f'relative name {value!r} irresolveable without package'
                 )
             if value in ['.', ':']:
                 value = package.__name__
             else:
                 value = package.__name__ + value
-        # Calling EntryPoint.load with an argument is deprecated.
-        # See https://pythonhosted.org/setuptools/history.html#id8
-        ep = pkg_resources.EntryPoint.parse('x=%s' % value)
-        if hasattr(ep, 'resolve'):
-            # setuptools>=10.2
-            return ep.resolve()  # pragma: NO COVER
+        parts = value.split(':', 1)
+        if len(parts) == 2:
+            module, attrs = parts
+            attrs = attrs.split('.')
         else:
-            return ep.load(False)  # pragma: NO COVER
+            module = value
+            attrs = []
+        mod = import_module(module)
+        try:
+            return functools.reduce(getattr, attrs, mod)
+        except AttributeError as ex:
+            raise ImportError(str(ex))
 
     def _zope_dottedname_style(self, value, package):
         """package.module.attr style"""
@@ -392,33 +401,78 @@ class DottedNameResolver(Resolver):
         return found
 
 
+def _getOverride(pkgName):
+    try:
+        from pyramid.threadlocal import get_current_registry
+        reg = get_current_registry()
+        if reg is not None:
+            return reg.queryUtility(IPackageOverrides, name=pkgName)
+    except Exception:
+        pass
+    return None
+
+
 @implementer(IAssetDescriptor)
 class PkgResourcesAssetDescriptor:
-    pkg_resources = pkg_resources
 
     def __init__(self, pkg_name, path):
         self.pkg_name = pkg_name
         self.path = path
 
+    def _resourcePath(self):
+        return importlib.resources.files(self.pkg_name).joinpath(
+            *self.path.replace(os.sep, '/').split('/')
+        )
+
     def absspec(self):
         return '%s:%s' % (self.pkg_name, self.path)
 
     def abspath(self):
-        return os.path.abspath(
-            self.pkg_resources.resource_filename(self.pkg_name, self.path)
-        )
+        overrides = _getOverride(self.pkg_name)
+        if overrides is not None:
+            filename = overrides.get_filename(self.path)
+            if filename is not None:
+                return os.path.abspath(filename)
+        mod = import_module(self.pkg_name)
+        if not hasattr(mod, '__file__') or not mod.__file__:
+            raise ImportError(
+                f'Package {self.pkg_name!r} has no __file__ '
+                '(e.g. namespace package)'
+            )
+        pkgDir = os.path.dirname(mod.__file__)
+        fullPath = os.path.join(pkgDir, *self.path.split('/'))
+        return os.path.abspath(fullPath)
 
     def stream(self):
-        return self.pkg_resources.resource_stream(self.pkg_name, self.path)
+        overrides = _getOverride(self.pkg_name)
+        if overrides is not None:
+            stream = overrides.get_stream(self.path)
+            if stream is not None:
+                return stream
+        return self._resourcePath().open('rb')
 
     def isdir(self):
-        return self.pkg_resources.resource_isdir(self.pkg_name, self.path)
+        overrides = _getOverride(self.pkg_name)
+        if overrides is not None:
+            result = overrides.isdir(self.path)
+            if result is not None:
+                return result
+        return self._resourcePath().is_dir()
 
     def listdir(self):
-        return self.pkg_resources.resource_listdir(self.pkg_name, self.path)
+        overrides = _getOverride(self.pkg_name)
+        if overrides is not None:
+            result = overrides.listdir(self.path)
+            if result is not None:
+                return result
+        return [p.name for p in self._resourcePath().iterdir()]
 
     def exists(self):
-        return self.pkg_resources.resource_exists(self.pkg_name, self.path)
+        overrides = _getOverride(self.pkg_name)
+        if overrides is not None:
+            if overrides.has_resource(self.path):
+                return True
+        return self._resourcePath().exists()
 
 
 @implementer(IAssetDescriptor)

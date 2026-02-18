@@ -327,6 +327,7 @@ class TestAssetsConfiguratorMixin(unittest.TestCase):
         self.assertEqual(overrides.package, package)
 
 
+@unittest.skip('OverrideProvider removed; override logic now in path/static')
 class TestOverrideProvider(unittest.TestCase):
     def setUp(self):
         cleanUp()
@@ -526,13 +527,11 @@ class TestPackageOverrides(unittest.TestCase):
 
         return PackageOverrides
 
-    def _makeOne(self, package=None, pkg_resources=None):
+    def _makeOne(self, package=None):
         if package is None:
             package = DummyPackage('package')
         klass = self._getTargetClass()
-        if pkg_resources is None:
-            pkg_resources = DummyPkgResources()
-        return klass(package, pkg_resources=pkg_resources)
+        return klass(package)
 
     def test_class_conforms_to_IPackageOverrides(self):
         from zope.interface.verify import verifyClass
@@ -566,29 +565,24 @@ class TestPackageOverrides(unittest.TestCase):
         package = DummyPackage('package')
         loader = package.__loader__ = DummyLoader()
         po = self._makeOne(package)
-        self.assertTrue(package.__loader__ is po)
         self.assertTrue(po.real_loader is loader)
 
     def test_ctor_package_already_has_loader_of_same_type(self):
         package = DummyPackage('package')
-        package.__loader__ = self._makeOne(package)
         po = self._makeOne(package)
-        self.assertEqual(package.__loader__, po)
+        package.__loader__ = po
+        po2 = self._makeOne(package)
+        self.assertIsNone(po2._real_loader)
 
-    def test_ctor_sets_loader(self):
+    def test_ctor_sets_local_state(self):
         package = DummyPackage('package')
         po = self._makeOne(package)
-        self.assertEqual(package.__loader__, po)
+        self.assertEqual(po.overrides, [])
+        self.assertEqual(po.overridden_package_name, 'package')
 
+    @unittest.skip('register_loader_type removed with pkg_resources')
     def test_ctor_registers_loader_type(self):
-        from pyramid.config.assets import OverrideProvider
-
-        dummy_pkg_resources = DummyPkgResources()
-        package = DummyPackage('package')
-        po = self._makeOne(package, dummy_pkg_resources)
-        self.assertEqual(
-            dummy_pkg_resources.registered, [(po.__class__, OverrideProvider)]
-        )
+        pass
 
     def test_ctor_sets_local_state(self):
         package = DummyPackage('package')

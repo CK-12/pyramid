@@ -12,14 +12,22 @@ class TestPDistReportCommand(unittest.TestCase):
         def platform():
             return 'myplatform'
 
-        pkg_resources = DummyPkgResources()
+        def distributions():
+            return ()
+
+        def version(name):
+            return '1'
+
         L = []
 
         def out(*args):
             L.extend(args)
 
         result = self._callFUT(
-            pkg_resources=pkg_resources, platform=platform, out=out
+            platform=platform,
+            out=out,
+            distributions=distributions,
+            version=version,
         )
         self.assertEqual(result, None)
         self.assertEqual(
@@ -31,15 +39,22 @@ class TestPDistReportCommand(unittest.TestCase):
         def platform():
             return 'myplatform'
 
-        working_set = (DummyDistribution('abc'), DummyDistribution('def'))
-        pkg_resources = DummyPkgResources(working_set)
+        def distributions():
+            return (DummyDistribution('abc'), DummyDistribution('def'))
+
+        def version(name):
+            return '1'
+
         L = []
 
         def out(*args):
             L.extend(args)
 
         result = self._callFUT(
-            pkg_resources=pkg_resources, platform=platform, out=out
+            platform=platform,
+            out=out,
+            distributions=distributions,
+            version=version,
         )
         self.assertEqual(result, None)
         self.assertEqual(
@@ -62,19 +77,6 @@ class TestPDistReportCommand(unittest.TestCase):
                 '/projects/def',
             ],
         )
-
-
-class DummyPkgResources:
-    def __init__(self, working_set=()):
-        self.working_set = working_set
-
-    def get_distribution(self, name):
-        return Version('1')
-
-
-class Version:
-    def __init__(self, version):
-        self.version = version
 
 
 class DummyDistribution:

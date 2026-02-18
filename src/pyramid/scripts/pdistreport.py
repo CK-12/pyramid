@@ -1,6 +1,6 @@
 import argparse
+from importlib.metadata import distributions, version as metadata_version
 from operator import itemgetter
-import pkg_resources
 import platform
 import sys
 
@@ -21,26 +21,29 @@ def get_parser():
 
 def main(
     argv=sys.argv,
-    pkg_resources=pkg_resources,
     platform=platform.platform,
     out=out,
+    distributions=distributions,
+    version=metadata_version,
 ):
     # all args except argv are for unit testing purposes only
     parser = get_parser()
     parser.parse_args(argv[1:])
     packages = []
-    for distribution in pkg_resources.working_set:
-        name = distribution.project_name
-        packages.append(
-            {
-                'version': distribution.version,
-                'lowername': name.lower(),
-                'name': name,
-                'location': distribution.location,
-            }
-        )
+    for distribution in distributions():
+        name = getattr(distribution, 'project_name', None) or distribution.metadata.get('Name', distribution.name)
+        if name:
+            loc = getattr(distribution, 'location', None) or str(distribution.locate_file('.'))
+            packages.append(
+                {
+                    'version': distribution.version,
+                    'lowername': name.lower(),
+                    'name': name,
+                    'location': loc,
+                }
+            )
     packages = sorted(packages, key=itemgetter('lowername'))
-    pyramid_version = pkg_resources.get_distribution('pyramid').version
+    pyramid_version = version('pyramid')
     plat = platform()
     out('Pyramid version:', pyramid_version)
     out('Platform:', plat)

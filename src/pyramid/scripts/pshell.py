@@ -2,9 +2,9 @@ import argparse
 from code import interact
 from contextlib import contextmanager
 import os
-import pkg_resources
 import sys
 import textwrap
+from importlib.metadata import entry_points
 
 from pyramid.paster import bootstrap
 from pyramid.scripts.common import get_config_loader, parse_vars
@@ -40,7 +40,7 @@ class PShellCommand:
     """
     bootstrap = staticmethod(bootstrap)  # for testing
     get_config_loader = staticmethod(get_config_loader)  # for testing
-    pkg_resources = pkg_resources  # for testing
+    entry_points = staticmethod(lambda group: entry_points(group=group))
 
     parser = argparse.ArgumentParser(
         description=textwrap.dedent(description),
@@ -226,10 +226,9 @@ class PShellCommand:
         return 0
 
     def find_all_shells(self):
-        pkg_resources = self.pkg_resources
-
         shells = {}
-        for ep in pkg_resources.iter_entry_points('pyramid.pshell_runner'):
+        eps = self.entry_points('pyramid.pshell_runner')
+        for ep in eps:
             name = ep.name
             shell_factory = ep.load()
             shells[name] = shell_factory

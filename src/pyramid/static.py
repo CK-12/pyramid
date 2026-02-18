@@ -1,12 +1,14 @@
 from functools import lru_cache
+from importlib import import_module
+import importlib.resources
 import json
 import mimetypes
 import os
 from os.path import exists, getmtime, getsize, isdir, join, normcase, normpath
-from pkg_resources import resource_exists, resource_filename, resource_isdir
 
 from pyramid.asset import abspath_from_asset_spec, resolve_asset_spec
 from pyramid.httpexceptions import HTTPMovedPermanently, HTTPNotFound
+from pyramid.interfaces import IPackageOverrides
 from pyramid.path import caller_package
 from pyramid.response import FileResponse, _guess_type
 from pyramid.traversal import traversal_path_info
@@ -139,7 +141,7 @@ class static_view:
         # normalize asset spec or fs path into resource_path
         if self.package_name:  # package resource
             resource_path = '{}/{}'.format(self.docroot.rstrip('/'), path)
-            if resource_isdir(self.package_name, resource_path):
+            if _resourceIsdir(self.package_name, resource_path):
                 if not request.path_url.endswith('/'):
                     raise self.add_slash_redirect(request)
                 resource_path = '{}/{}'.format(
@@ -164,8 +166,8 @@ class static_view:
 
         """
         if self.package_name:
-            if resource_exists(self.package_name, name):
-                return resource_filename(self.package_name, name)
+            if _resourceExists(self.package_name, name):
+                return _resourceFilename(self.package_name, name)
 
         elif exists(name):
             return name
@@ -258,6 +260,55 @@ def _add_vary(response, option):
     if not any(x.lower() == option.lower() for x in vary):
         vary.append(option)
     response.vary = vary
+
+
+def _getOverride(packageName):
+    try:
+        from pyramid.threadlocal import get_current_registry
+        reg = get_current_registry()
+        if reg is not None:
+            return reg.queryUtility(IPackageOverrides, name=packageName)
+    except Exception:
+        pass
+    return None
+
+
+def _resourcePath(packageName, resourcePath):
+    return importlib.resources.files(packageName).joinpath(
+        *resourcePath.replace(os.sep, '/').split('/')
+    )
+
+
+def _resourceExists(packageName, resourcePath):
+    overrides = _getOverride(packageName)
+    if overrides is not None and overrides.has_resource(resourcePath):
+        return True
+    return _resourcePath(packageName, resourcePath).exists()
+
+
+def _resourceFilename(packageName, resourcePath):
+    overrides = _getOverride(packageName)
+    if overrides is not None:
+        filename = overrides.get_filename(resourcePath)
+        if filename is not None:
+            return filename
+    ref = _resourcePath(packageName, resourcePath)
+    if not ref.exists():
+        return None
+    mod = import_module(packageName)
+    if not hasattr(mod, '__file__') or not mod.__file__:
+        return None
+    pkgDir = os.path.dirname(mod.__file__)
+    return os.path.join(pkgDir, *resourcePath.split('/'))
+
+
+def _resourceIsdir(packageName, resourcePath):
+    overrides = _getOverride(packageName)
+    if overrides is not None:
+        result = overrides.isdir(resourcePath)
+        if result is not None:
+            return result
+    return _resourcePath(packageName, resourcePath).is_dir()
 
 
 _invalid_element_chars = {'/', os.sep, '\x00'}

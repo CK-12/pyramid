@@ -50,7 +50,8 @@ class TestPShellCommand(unittest.TestCase):
         return cmd
 
     def _makeEntryPoints(self, command, shells):
-        command.pkg_resources = dummy.DummyPkgResources(shells)
+        dpr = dummy.DummyPkgResources(shells)
+        command.entry_points = lambda group: dpr.iter_entry_points(group)
 
     def test_command_loads_default_shell(self):
         command = self._makeOne()
